@@ -65,7 +65,6 @@ function Home() {
           <span className="tech-badge">🟢 Node.js (Express)</span>
           <span className="tech-badge">⚛️ React</span>
           <span className="tech-badge">🐘 PostgreSQL</span>
-          <span className="tech-badge">🔍 OpenTelemetry</span>
         </div>
       </div>
     </div>

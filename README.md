@@ -25,11 +25,6 @@ A full-stack French vocabulary learning application built with a **polyglot micr
                       │   PostgreSQL 15 │
                       │   Port 5432     │
                       └─────────────────┘
-                               │
-                      ┌────────▼────────┐
-                      │  Datadog Agent  │
-                      │  APM + Metrics  │
-                      └─────────────────┘
 ```
 
 ## 📦 Services & Technology Stack
@@ -95,17 +90,6 @@ A full-stack French vocabulary learning application built with a **polyglot micr
 - **Data**: 1,678 French vocabulary entries
 - **Categories**: 35 themed categories (abstract, actions, animals, body, business, etc.)
 
-### 6. **Observability** - Datadog APM
-- **Agent Version**: Datadog Agent 7.72.1
-- **Instrumentation Method**: Single Step Instrumentation (SSI) - Host-based
-- **Mechanism**: LD_PRELOAD injection (`/etc/ld.so.preload`)
-- **Tracers Installed**:
-  - Python Tracer: 3.18.0 (ddtrace)
-  - Java Tracer: 1.55.0 (dd-java-agent.jar)
-  - Node.js Tracer: 5.76.0 (@datadog/dd-trace)
-- **Environment**: `dev`
-- **Features**: Automatic distributed tracing without code changes
-
 ## 🎯 Key Features
 
 ### Learning Features
@@ -120,27 +104,48 @@ A full-stack French vocabulary learning application built with a **polyglot micr
 - **RESTful APIs** - Clean, well-documented endpoints
 - **Real-time Statistics** - Track progress across all vocabulary
 - **Responsive Design** - Works on desktop, tablet, and mobile
-- **Distributed Tracing** - Full observability with Datadog APM
 
-## 🚀 Deployment
+## 🚀 Local Development with Docker
 
-### Current Deployment: AWS EC2 Bare Metal
+### Prerequisites
 
-This application is deployed on **AWS EC2** (eu-north-1 region) running bare metal (no containers):
+- Docker (version 20.10 or higher)
+- Docker Compose (version 2.0 or higher)
 
-- **Instance Type**: Amazon Linux 2023
-- **Services**: Running as native processes (not Dockerized)
-- **Process Management**: `nohup` for background execution
-- **Persistence**: PostgreSQL running as systemd service
+### Quick Start
+
+```bash
+# Clone the repository
+git clone https://github.com/sarjyusuf/french-app.git
+cd french-app
+
+# Start all services
+docker-compose up --build
+
+# Wait for services to start (2-3 minutes)
+# Access the application at http://localhost:3000
+```
 
 ### Access URLs
 
-- **Frontend**: http://ec2-16-16-97-195.eu-north-1.compute.amazonaws.com:3000
-- **Flashcard API**: http://ec2-16-16-97-195.eu-north-1.compute.amazonaws.com:8001
-- **Quiz API**: http://ec2-16-16-97-195.eu-north-1.compute.amazonaws.com:8002
-- **Progress API**: http://ec2-16-16-97-195.eu-north-1.compute.amazonaws.com:8003
+- **Frontend**: http://localhost:3000
+- **Flashcard API**: http://localhost:8001
+- **Quiz API**: http://localhost:8002
+- **Progress API**: http://localhost:8003
 
-### Prerequisites for Deployment
+### Stopping the Application
+
+```bash
+# Stop services
+docker-compose down
+
+# Stop and remove volumes (including database data)
+docker-compose down -v
+```
+
+## 🔧 Bare Metal Deployment
+
+### Prerequisites
 
 ```bash
 # System Requirements
@@ -152,22 +157,19 @@ This application is deployed on **AWS EC2** (eu-north-1 region) running bare met
 - Git
 ```
 
-### Quick Deployment
+### Installation Steps
 
 ```bash
-# 1. SSH into EC2
-ssh -i your-key.pem ec2-user@your-instance-ip
-
-# 2. Install all dependencies
+# 1. Install dependencies (example for Amazon Linux/RHEL)
 sudo yum install -y python3 python3-pip postgresql15 postgresql15-server \
   java-17-amazon-corretto-devel maven nodejs git
 
-# 3. Setup PostgreSQL
+# 2. Setup PostgreSQL
 sudo postgresql-setup --initdb
 sudo systemctl enable postgresql
 sudo systemctl start postgresql
 
-# Create database
+# 3. Create database
 sudo -u postgres psql -c "CREATE USER frenchuser WITH PASSWORD 'frenchpass';"
 sudo -u postgres psql -c "CREATE DATABASE french_cards OWNER frenchuser;"
 
@@ -178,11 +180,34 @@ cd french-app
 # 5. Initialize database
 PGPASSWORD=frenchpass psql -h localhost -U frenchuser -d french_cards -f db/init_comprehensive.sql
 
-# 6. Start services
-cd flashcard-service && nohup python3 app.py > flashcard.log 2>&1 &
-cd progress-service && nohup node server.js > progress.log 2>&1 &
-cd quiz-service && mvn clean package && nohup java -jar target/quiz-service-1.0.0.jar > quiz.log 2>&1 &
-cd frontend && npm install && npm run build && nohup npx serve -s build -l 3000 > frontend.log 2>&1 &
+# 6. Start Flashcard Service
+cd flashcard-service
+export DATABASE_URL='postgresql://frenchuser:frenchpass@localhost:5432/french_cards'
+nohup python3 app.py > flashcard.log 2>&1 &
+
+# 7. Start Progress Service
+cd ../progress-service
+npm install
+export DATABASE_URL='postgresql://frenchuser:frenchpass@localhost:5432/french_cards'
+nohup node server.js > progress.log 2>&1 &
+
+# 8. Start Quiz Service
+cd ../quiz-service
+mvn clean package -DskipTests
+export DATABASE_URL='jdbc:postgresql://localhost:5432/french_cards'
+export DATABASE_USER='frenchuser'
+export DATABASE_PASSWORD='frenchpass'
+export FLASHCARD_SERVICE_URL='http://localhost:8001'
+nohup java -jar target/quiz-service-1.0.0.jar > quiz.log 2>&1 &
+
+# 9. Start Frontend
+cd ../frontend
+npm install
+export REACT_APP_FLASHCARD_SERVICE='http://localhost:8001'
+export REACT_APP_QUIZ_SERVICE='http://localhost:8002'
+export REACT_APP_PROGRESS_SERVICE='http://localhost:8003'
+npm run build
+npx serve -s build -l 3000 > frontend.log 2>&1 &
 ```
 
 ## 🔍 API Documentation
@@ -275,61 +300,6 @@ GET /api/progress/:userId/mastered?threshold=0.8
 DELETE /api/progress/:userId
 ```
 
-## 📊 Datadog APM Integration
-
-### Single Step Instrumentation (SSI)
-
-This application uses **Datadog Single Step Instrumentation** for automatic APM without code changes:
-
-```bash
-# Installation command used:
-DD_API_KEY=<your-key> \
-DD_SITE="datadoghq.com" \
-DD_REMOTE_UPDATES=true \
-DD_APM_INSTRUMENTATION_ENABLED=host \
-DD_ENV=dev \
-DD_APM_INSTRUMENTATION_LIBRARIES=java:1,python:3,js:5 \
-bash -c "$(curl -L https://install.datadoghq.com/scripts/install_script_agent7.sh)"
-```
-
-### How SSI Works
-
-1. **LD_PRELOAD Injection**: Installs `/opt/datadog-packages/datadog-apm-inject/stable/inject/launcher.preload.so`
-2. **Process Interception**: Intercepts all process creation on the host
-3. **Automatic Instrumentation**: Injects appropriate tracer based on language:
-   - Python → ddtrace (3.18.0)
-   - Java → dd-java-agent (1.55.0)
-   - Node.js → dd-trace (5.76.0)
-
-### Tracer Locations
-
-```
-/opt/datadog-packages/
-├── datadog-apm-inject/           # SSI injector
-├── datadog-apm-library-python/   # Python tracer
-├── datadog-apm-library-java/     # Java agent JAR
-└── datadog-apm-library-js/       # Node.js tracer
-```
-
-### View Traces
-
-Access your traces in Datadog APM:
-- **URL**: https://app.datadoghq.com/apm/services?env=dev
-- **Services**: `flashcard-service`, `quiz-service`, `progress-service`
-
-## 🎓 Framework Comparison
-
-| Feature | Flask (Python) | Spring Boot (Java) | Express (Node.js) |
-|---------|---------------|-------------------|-------------------|
-| **Type** | Micro-framework | Full framework | Minimal framework |
-| **Paradigm** | Synchronous | Multithreaded | Event-driven |
-| **Concurrency Model** | Threading/Asyncio | Thread pools | Single-threaded event loop |
-| **Startup Time** | < 1 second | 5-10 seconds | < 1 second |
-| **Memory Footprint** | ~30-50 MB | ~200-300 MB | ~50-80 MB |
-| **Best For** | Simple APIs | Complex business logic | I/O-heavy operations |
-| **Ecosystem** | Extensive | Comprehensive | Massive |
-| **Learning Curve** | Easy | Moderate-Steep | Easy |
-
 ## 🧪 Testing
 
 ### Manual Testing with cURL
@@ -352,7 +322,7 @@ curl http://localhost:8003/api/progress/test_user/stats
 ```bash
 curl http://localhost:8001/health  # Flashcard
 curl http://localhost:8003/health  # Progress
-# Quiz service doesn't have /health, check root: curl http://localhost:8002/
+curl http://localhost:8002/        # Quiz (returns 404 but confirms service is up)
 ```
 
 ## 📈 Vocabulary Dataset
@@ -362,6 +332,19 @@ curl http://localhost:8003/health  # Progress
 - **Difficulty Levels**: Beginner, Intermediate, Advanced
 - **Source**: Curated for French language learners
 
+## 🎓 Framework Comparison
+
+| Feature | Flask (Python) | Spring Boot (Java) | Express (Node.js) |
+|---------|---------------|-------------------|-------------------|
+| **Type** | Micro-framework | Full framework | Minimal framework |
+| **Paradigm** | Synchronous | Multithreaded | Event-driven |
+| **Concurrency Model** | Threading/Asyncio | Thread pools | Single-threaded event loop |
+| **Startup Time** | < 1 second | 5-10 seconds | < 1 second |
+| **Memory Footprint** | ~30-50 MB | ~200-300 MB | ~50-80 MB |
+| **Best For** | Simple APIs | Complex business logic | I/O-heavy operations |
+| **Ecosystem** | Extensive | Comprehensive | Massive |
+| **Learning Curve** | Easy | Moderate-Steep | Easy |
+
 ## 🛠️ Development
 
 ### Project Structure
@@ -369,33 +352,27 @@ curl http://localhost:8003/health  # Progress
 ```
 french-app/
 ├── README.md
-├── DEPLOYMENT.md
-├── docker-compose.yml (for local dev)
+├── docker-compose.yml
 ├── db/
 │   └── init_comprehensive.sql (1,678 vocabulary entries)
 ├── flashcard-service/
 │   ├── app.py (Flask application)
-│   └── requirements.txt
+│   ├── requirements.txt
+│   └── Dockerfile
 ├── quiz-service/
 │   ├── pom.xml (Maven config)
-│   └── src/main/java/com/frenchcards/quizservice/
+│   ├── src/main/java/com/frenchcards/quizservice/
+│   └── Dockerfile
 ├── progress-service/
 │   ├── server.js (Express application)
-│   └── package.json
+│   ├── package.json
+│   └── Dockerfile
 └── frontend/
     ├── src/
     │   ├── components/ (React components)
     │   └── services/api.js (API client)
-    └── package.json
-```
-
-### Local Development with Docker
-
-```bash
-# For local development, use Docker Compose
-docker-compose up --build
-
-# Access at http://localhost:3000
+    ├── package.json
+    └── Dockerfile
 ```
 
 ## 🔧 Troubleshooting
@@ -406,9 +383,10 @@ docker-compose up --build
 ps aux | grep -E '(python3 app.py|node server.js|java.*quiz-service)'
 
 # Check logs
-tail -f ~/french_cards/flashcard-service/flashcard.log
-tail -f ~/french_cards/progress-service/progress.log
-tail -f ~/french_cards/quiz-service/quiz.log
+tail -f flashcard-service/flashcard.log
+tail -f progress-service/progress.log
+tail -f quiz-service/quiz.log
+tail -f frontend/frontend.log
 ```
 
 ### Database connection issues
@@ -420,17 +398,11 @@ sudo systemctl status postgresql
 PGPASSWORD=frenchpass psql -h localhost -U frenchuser -d french_cards -c "SELECT COUNT(*) FROM flashcards;"
 ```
 
-### Datadog traces not appearing
-```bash
-# Check Datadog Agent status
-sudo systemctl status datadog-agent
+### Port conflicts
 
-# Verify APM is enabled
-sudo datadog-agent status | grep -A 10 "APM Agent"
-
-# Check if processes are instrumented
-sudo cat /proc/<pid>/maps | grep datadog
-```
+If default ports are in use, modify them in:
+- `docker-compose.yml` for Docker deployment
+- Environment variables or service configs for bare metal deployment
 
 ## 🎯 Learning Outcomes
 
@@ -442,9 +414,19 @@ This project demonstrates:
 - ✅ **Database Design** - Normalized PostgreSQL schema
 - ✅ **Modern Frontend** - React with hooks and functional components
 - ✅ **Web Speech API** - Browser-based text-to-speech
-- ✅ **Observability** - Datadog APM with automatic instrumentation
-- ✅ **Cloud Deployment** - AWS EC2 bare metal deployment
 - ✅ **Inter-Service Communication** - HTTP-based microservices
+- ✅ **Containerization** - Docker and Docker Compose
+
+## 📝 Use Cases
+
+This application is perfect for:
+
+- **Learning polyglot microservices architecture**
+- **Testing observability and monitoring tools**
+- **Evaluating APM solutions**
+- **Demonstrating distributed systems concepts**
+- **Teaching French vocabulary**
+- **Benchmarking different programming languages and frameworks**
 
 ## 📝 License
 
@@ -459,7 +441,6 @@ This project is open source and available for educational purposes.
 ## 🙏 Acknowledgments
 
 - French vocabulary dataset curated from educational resources
-- Datadog for APM and observability platform
 - Spring Boot, Flask, and Express communities
 - React team for excellent documentation
 
