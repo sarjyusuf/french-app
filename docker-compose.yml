@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: french_cards_db
+    environment:
+      POSTGRES_DB: french_cards
+      POSTGRES_USER: frenchuser
+      POSTGRES_PASSWORD: frenchpass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U frenchuser"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  flashcard-service:
+    build: ./flashcard-service
+    container_name: flashcard_service
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: postgresql://frenchuser:frenchpass@postgres:5432/french_cards
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  quiz-service:
+    build: ./quiz-service
+    container_name: quiz_service
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/french_cards
+      DATABASE_USER: frenchuser
+      DATABASE_PASSWORD: frenchpass
+      FLASHCARD_SERVICE_URL: http://flashcard-service:8001
+    depends_on:
+      - postgres
+      - flashcard-service
+
+  progress-service:
+    build: ./progress-service
+    container_name: progress_service
+    ports:
+      - "8003:8003"
+    environment:
+      DATABASE_URL: postgresql://frenchuser:frenchpass@postgres:5432/french_cards
+    depends_on:
+      - postgres
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_FLASHCARD_SERVICE: http://localhost:8001
+      REACT_APP_QUIZ_SERVICE: http://localhost:8002
+      REACT_APP_PROGRESS_SERVICE: http://localhost:8003
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    stdin_open: true
+    tty: true
+
+volumes:
+  postgres_data:
+
