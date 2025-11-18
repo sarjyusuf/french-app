@@ -1,6 +1,6 @@
 # 🇫🇷 French Flashcards - Polyglot Microservices Application
 
-A full-stack French vocabulary learning application built with a **polyglot microservices architecture**, featuring four services in different languages and frameworks. Includes interactive flashcards with French pronunciation, quizzes, and progress tracking.
+A full-stack French vocabulary learning application built with a **polyglot microservices architecture**, featuring **five backend services** in different languages (Python, Java, Node.js, Go) and a React frontend. Includes interactive flashcards with French pronunciation, quizzes, progress tracking, and advanced search capabilities.
 
 ## 🏗️ Architecture Overview
 
@@ -9,22 +9,22 @@ A full-stack French vocabulary learning application built with a **polyglot micr
 │                    Frontend - React 18                            │
 │                  (Single Page Application)                        │
 │                         Port 3000                                 │
-└────────────┬──────────────┬──────────────┬────────────────────────┘
-             │              │              │
-    ┌────────▼────────┐ ┌──▼──────────┐ ┌─▼────────────────┐
-    │  Flashcard      │ │   Quiz      │ │   Progress       │
-    │  Service        │ │  Service    │ │   Service        │
-    │  Flask 3.0      │ │ Spring Boot │ │   Express        │
-    │  Python 3.9     │ │ Java 17     │ │   Node.js 18     │
-    │  Port 8001      │ │ Port 8002   │ │   Port 8003      │
-    └─────────┬───────┘ └──────┬──────┘ └────────┬─────────┘
-              │                │                  │
-              └────────────────┼──────────────────┘
-                               │
-                      ┌────────▼────────┐
-                      │   PostgreSQL 15 │
-                      │   Port 5432     │
-                      └─────────────────┘
+└─────┬──────────┬──────────┬──────────┬─────────────────────────┘
+      │          │          │          │
+ ┌────▼────┐ ┌──▼────┐ ┌───▼────┐ ┌───▼────────┐
+ │Flashcard│ │ Quiz  │ │Progress│ │   Search   │
+ │ Service │ │Service│ │Service │ │  Service   │
+ │ Flask   │ │Spring │ │Express │ │   Gin      │
+ │Python 3.9│ │Boot  │ │Node.js │ │   Go 1.21  │
+ │Port 8001│ │Java 17│ │Port8003│ │  Port 8004 │
+ └────┬────┘ │Port8002│ └───┬────┘ └─────┬──────┘
+      │      └───┬───┘      │            │
+      └──────────┼──────────┼────────────┘
+                 │          │
+        ┌────────▼──────────▼───┐
+        │   PostgreSQL 15       │
+        │      Port 5432        │
+        └───────────────────────┘
 ```
 
 ## 📦 Services & Technology Stack
@@ -67,7 +67,20 @@ A full-stack French vocabulary learning application built with a **polyglot micr
   - Identifies cards needing review and mastered cards
 - **Philosophy**: Event-driven, non-blocking I/O perfect for high-concurrency operations
 
-### 4. **Frontend** - React Single Page Application
+### 4. **Search Service** - Go Microservice
+- **Framework**: Gin 1.9.1 (High-performance HTTP web framework)
+- **Runtime**: Go 1.21.5
+- **Port**: 8004
+- **Database Driver**: lib/pq (PostgreSQL driver)
+- **Features**:
+  - Full-text search across flashcards
+  - Autocomplete suggestions for French words
+  - Fuzzy search with pattern matching
+  - Category-based search
+  - Optimized query performance with ranking
+- **Philosophy**: Compiled, statically-typed language with excellent concurrency support via goroutines
+
+### 5. **Frontend** - React Single Page Application
 - **Framework**: React 18 (JavaScript UI library)
 - **Build Tool**: Create React App
 - **Runtime**: Node.js 18 (build time) / Static serving (runtime)
@@ -83,7 +96,7 @@ A full-stack French vocabulary learning application built with a **polyglot micr
   - Comprehensive statistics dashboard
 - **Philosophy**: Component-based architecture with hooks for state management
 
-### 5. **Database** - PostgreSQL
+### 6. **Database** - PostgreSQL
 - **Version**: PostgreSQL 15
 - **Port**: 5432
 - **Schema**: 4 tables (flashcards, quiz_sessions, quiz_answers, user_progress)
@@ -300,6 +313,25 @@ GET /api/progress/:userId/mastered?threshold=0.8
 DELETE /api/progress/:userId
 ```
 
+### Search Service API (Port 8004)
+
+```bash
+# Full-text search (searches French word, English translation, category)
+GET /api/search?q=hello&limit=10
+
+# Autocomplete French words (returns suggestions starting with query)
+GET /api/search/autocomplete?q=bon
+
+# Fuzzy search (allows character differences and transpositions)
+GET /api/search/fuzzy?q=bonjur
+
+# Search by category
+GET /api/search/category/:category
+
+# Health check
+GET /health
+```
+
 ## 🧪 Testing
 
 ### Manual Testing with cURL
@@ -315,6 +347,10 @@ curl -X POST http://localhost:8002/api/quiz/start \
 
 # Test Progress Service
 curl http://localhost:8003/api/progress/test_user/stats
+
+# Test Search Service
+curl "http://localhost:8004/api/search?q=hello&limit=5"
+curl "http://localhost:8004/api/search/autocomplete?q=bon"
 ```
 
 ### Health Checks
@@ -322,6 +358,7 @@ curl http://localhost:8003/api/progress/test_user/stats
 ```bash
 curl http://localhost:8001/health  # Flashcard
 curl http://localhost:8003/health  # Progress
+curl http://localhost:8004/health  # Search
 curl http://localhost:8002/        # Quiz (returns 404 but confirms service is up)
 ```
 
@@ -334,16 +371,17 @@ curl http://localhost:8002/        # Quiz (returns 404 but confirms service is u
 
 ## 🎓 Framework Comparison
 
-| Feature | Flask (Python) | Spring Boot (Java) | Express (Node.js) |
-|---------|---------------|-------------------|-------------------|
-| **Type** | Micro-framework | Full framework | Minimal framework |
-| **Paradigm** | Synchronous | Multithreaded | Event-driven |
-| **Concurrency Model** | Threading/Asyncio | Thread pools | Single-threaded event loop |
-| **Startup Time** | < 1 second | 5-10 seconds | < 1 second |
-| **Memory Footprint** | ~30-50 MB | ~200-300 MB | ~50-80 MB |
-| **Best For** | Simple APIs | Complex business logic | I/O-heavy operations |
-| **Ecosystem** | Extensive | Comprehensive | Massive |
-| **Learning Curve** | Easy | Moderate-Steep | Easy |
+| Feature | Flask (Python) | Spring Boot (Java) | Express (Node.js) | Gin (Go) |
+|---------|---------------|-------------------|-------------------|----------|
+| **Type** | Micro-framework | Full framework | Minimal framework | Micro-framework |
+| **Paradigm** | Synchronous | Multithreaded | Event-driven | Concurrent |
+| **Concurrency Model** | Threading/Asyncio | Thread pools | Single-threaded event loop | Goroutines (lightweight threads) |
+| **Startup Time** | < 1 second | 5-10 seconds | < 1 second | < 0.5 seconds |
+| **Memory Footprint** | ~30-50 MB | ~200-300 MB | ~50-80 MB | ~10-20 MB |
+| **Best For** | Simple APIs | Complex business logic | I/O-heavy operations | High-performance APIs |
+| **Ecosystem** | Extensive | Comprehensive | Massive | Growing |
+| **Learning Curve** | Easy | Moderate-Steep | Easy | Moderate |
+| **Compilation** | Interpreted | JIT compiled | Interpreted | Statically compiled |
 
 ## 🛠️ Development
 
@@ -367,6 +405,9 @@ french-app/
 │   ├── server.js (Express application)
 │   ├── package.json
 │   └── Dockerfile
+├── search-service/
+│   ├── main.go (Gin application)
+│   └── go.mod (Go module definition)
 └── frontend/
     ├── src/
     │   ├── components/ (React components)
@@ -408,14 +449,16 @@ If default ports are in use, modify them in:
 
 This project demonstrates:
 
-- ✅ **Polyglot Microservices** - Python, Java, Node.js working together
-- ✅ **Framework Diversity** - Flask, Spring Boot, Express, React
-- ✅ **RESTful API Design** - Clean, documented endpoints
+- ✅ **Polyglot Microservices** - Python, Java, Node.js, and Go working together
+- ✅ **Framework Diversity** - Flask, Spring Boot, Express, Gin, and React
+- ✅ **RESTful API Design** - Clean, documented endpoints across 4 backend services
 - ✅ **Database Design** - Normalized PostgreSQL schema
 - ✅ **Modern Frontend** - React with hooks and functional components
-- ✅ **Web Speech API** - Browser-based text-to-speech
-- ✅ **Inter-Service Communication** - HTTP-based microservices
+- ✅ **Web Speech API** - Browser-based text-to-speech for French pronunciation
+- ✅ **Inter-Service Communication** - HTTP-based microservices architecture
+- ✅ **Search Optimization** - Full-text search, autocomplete, and fuzzy matching
 - ✅ **Containerization** - Docker and Docker Compose
+- ✅ **Compiled vs Interpreted Languages** - Performance comparison across different runtimes
 
 ## 📝 Use Cases
 
